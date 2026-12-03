@@ -90,6 +90,7 @@ export function createClaudeRuntime(context: RuntimeContext, machine: Machine = 
     const found = await which(machine, 'claude-agent-acp');
     if (!found) return null;
     const command = await nodeAware(machine, found);
+    if (!command) return null;
     const entry = command.args[0] ?? command.command;
     const pkg = await readJson(join(dirname(dirname(entry)), 'package.json'));
     return { command, entry, version: pkg && typeof pkg.version === 'string' ? pkg.version : null };

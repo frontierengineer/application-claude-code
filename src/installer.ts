@@ -4,16 +4,15 @@ import { type Command, type Machine, firstExecutable, lastLines, nodeAware, run,
 
 // The npm beside the Node that runs this worker comes first: a Frontier build
 // carries its own Node with npm, and a PATH's npm may belong to another Node.
+// Its npm-cli.js is run with that Node, ahead of the launcher beside it, which
+// on Windows is an npm.cmd that Node does not start.
 export async function locateNpm(machine: Machine): Promise<Command | null> {
   const beside = dirname(machine.execPath);
-  const found = (await firstExecutable([join(beside, 'npm'), join(beside, 'npm.cmd')]))
-    ?? (await realpath(join(beside, '..', 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js')).catch(() => null))
+  const found = (await realpath(join(beside, '..', 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js')).catch(() => null))
     ?? (await realpath(join(beside, 'node_modules', 'npm', 'bin', 'npm-cli.js')).catch(() => null))
+    ?? (await firstExecutable([join(beside, 'npm'), join(beside, 'npm.cmd')]))
     ?? (await which(machine, 'npm'));
-  if (!found) return null;
-  const real = await realpath(found).catch(() => found);
-  if (real.endsWith('npm-cli.js')) return { command: machine.execPath, args: [real] };
-  return nodeAware(machine, found);
+  return found ? nodeAware(machine, found) : null;
 }
 
 // npm on a slow registry takes minutes; one that has stalled is killed.
