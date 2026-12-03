@@ -27,6 +27,8 @@ export function mountRuntimeStatus(context: ConfigurationContext, copy: StatusCo
   const copyButton = h('button', {
     type: 'button',
     'data-size': 'small',
+    'data-info-title': t('status.copy'),
+    'data-info': t('info.copy'),
     onclick: async () => {
       const answer = await context.clipboard.copy(copy.signInCommand);
       live.dataset.tone = answer.ok ? 'success' : 'danger';
@@ -78,7 +80,7 @@ export function mountRuntimeStatus(context: ConfigurationContext, copy: StatusCo
     if (models.length <= shownModels) return badges(models);
     return h('frontier-stack', { gap: '1', align: 'start' },
       badges(models.slice(0, shownModels)),
-      h('details', {}, h('summary', {}, t('status.more_models', { count: models.length - shownModels })), badges(models.slice(shownModels))),
+      h('details', {}, h('summary', { 'data-info-title': t('status.more_models', { count: models.length - shownModels }), 'data-info': t('info.more_models') }, t('status.more_models', { count: models.length - shownModels })), badges(models.slice(shownModels))),
     );
   }
 
@@ -94,7 +96,7 @@ export function mountRuntimeStatus(context: ConfigurationContext, copy: StatusCo
         icon(workersIcon),
         h('h4', {}, t('status.no_workers_heading')),
         h('p', {}, t('status.no_workers')),
-        h('button', { type: 'button', onclick: () => redraw() }, t('status.check_again')),
+        h('button', { type: 'button', 'data-info-title': t('status.check_again'), 'data-info': t('info.check_again'), onclick: () => redraw() }, t('status.check_again')),
       )));
       return;
     }

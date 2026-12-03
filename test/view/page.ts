@@ -15,6 +15,7 @@ const reports: Record<string, RuntimeOnWorker> = {
   w3: { workerId: 'w3', ready: true, reason: null, models: [] },
 };
 const runtimeHandlers: ((change: { id: string; kind: string }) => void)[] = [];
+const workerHandlers: (() => void)[] = [];
 const clipboard: string[] = [];
 
 const context = {
@@ -22,7 +23,10 @@ const context = {
   translate: (token: string) => (translations.en as Record<string, string>)[token] ?? token,
   workers: {
     list: async () => ok(workers.map((worker) => ({ id: worker.id, title: () => worker.title, isConnected: () => worker.connected }))),
-    onChanged: () => ({ unsubscribe() {} }),
+    onChanged: (handler: () => void) => {
+      workerHandlers.push(handler);
+      return { unsubscribe() {} };
+    },
   },
   runtimes: {
     get: async (id: string) => ok({ id, title: 'Claude Code', options: [], on: (workerId: string) => reports[workerId] ?? null }),
@@ -37,6 +41,14 @@ const context = {
 Object.assign(window, {
   clipboard,
   mountView: () => registration.configuration.mount(context),
+  giveModels: (workerId: string, count: number) => {
+    reports[workerId] = { workerId, ready: true, reason: null, models: Array.from({ length: count }, (_, index) => ({ label: `Model ${index + 1}`, versions: [{ id: `model-${index + 1}`, label: `Model ${index + 1}`, contextWindow: null, settings: [] }] })) };
+    for (const handler of runtimeHandlers) handler({ id: 'github.com/frontierengineer/application-claude-code', kind: 'changed' });
+  },
+  dropWorkers: () => {
+    workers.splice(0);
+    for (const handler of workerHandlers) handler();
+  },
   signIn: (workerId: string) => {
     reports[workerId] = { workerId, ready: true, reason: null, models: [] };
     for (const handler of runtimeHandlers) handler({ id: 'github.com/frontierengineer/application-claude-code', kind: 'changed' });

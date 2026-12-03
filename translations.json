@@ -40,6 +40,9 @@
     "status.copy": "Copy command",
     "status.copied": "Command copied.",
     "status.check_again": "Check again",
-    "status.more_models": "{count} more models"
+    "status.more_models": "{count} more models",
+    "info.copy": "Puts the sign-in command on the clipboard, to paste into a terminal on the worker.",
+    "info.check_again": "Lists the workers again, with any paired since.",
+    "info.more_models": "Shows every other model this worker offers."
   }
 }
