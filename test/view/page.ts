@@ -1,4 +1,4 @@
-import type { ConfigurationContext, RuntimeOnWorker } from '../../../application';
+import type { ConfigurationContext, Failure, RuntimeOnWorker, ToastInput } from '../../../application';
 import { registration } from '../../surface.ts';
 import translations from '../../translations.json';
 
@@ -17,6 +17,9 @@ const reports: Record<string, RuntimeOnWorker> = {
 const runtimeHandlers: ((change: { id: string; kind: string }) => void)[] = [];
 const workerHandlers: (() => void)[] = [];
 const clipboard: string[] = [];
+const toasts: ToastInput[] = [];
+// What copying answers in place of copying; null copies.
+let copying: Failure | null = null;
 
 const context = {
   applicationId: 'github.com/frontierengineer/application-claude-code',
@@ -35,11 +38,18 @@ const context = {
       return { unsubscribe() {} };
     },
   },
-  clipboard: { copy: async (text: string) => { clipboard.push(text); return ok(undefined); } },
+  clipboard: { copy: async (text: string) => {
+    if (copying !== null) return copying;
+    clipboard.push(text);
+    return ok(undefined);
+  } },
+  toasts: { show: async (toast: ToastInput) => { toasts.push(toast); return ok(undefined); } },
 } as unknown as ConfigurationContext;
 
 Object.assign(window, {
   clipboard,
+  toasts,
+  setCopying: (answer: Failure | null) => (copying = answer),
   mountView: () => registration.configuration.mount(context),
   giveModels: (workerId: string, count: number) => {
     reports[workerId] = { workerId, ready: true, reason: null, models: Array.from({ length: count }, (_, index) => ({ label: `Model ${index + 1}`, versions: [{ id: `model-${index + 1}`, label: `Model ${index + 1}`, contextWindow: null, settings: [] }] })) };

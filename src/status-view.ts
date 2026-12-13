@@ -1,6 +1,6 @@
 import type { ConfigurationContext, Runtime, Worker } from '../../application';
 import { h, icon, style, withCode } from './dom.ts';
-import { text } from './text.ts';
+import { failedToast, text } from './text.ts';
 
 // The Design System draws everything here; this only bounds the line length.
 const css = `
@@ -21,8 +21,6 @@ type Row = { worker: Worker; tone: Tone; status: string; reason: string | null; 
 export function mountRuntimeStatus(context: ConfigurationContext, copy: StatusCopy): void {
   const t = (token: string, values: Record<string, string | number> = {}) => text(context, token, values);
   const workersSection = h('section', { 'aria-labelledby': 'workers-heading' });
-  const live = h('div', { role: 'status', 'data-tone': 'success' });
-  let copied: number | undefined;
 
   const copyButton = h('button', {
     type: 'button',
@@ -31,10 +29,9 @@ export function mountRuntimeStatus(context: ConfigurationContext, copy: StatusCo
     'data-info': t('info.copy'),
     onclick: async () => {
       const answer = await context.clipboard.copy(copy.signInCommand);
-      live.dataset.tone = answer.ok ? 'success' : 'danger';
-      live.textContent = answer.ok ? t('status.copied') : answer.message;
-      window.clearTimeout(copied);
-      copied = window.setTimeout(() => (live.textContent = ''), 4000);
+      void context.toasts.show(answer.ok
+        ? { text: t('status.copied', { command: copy.signInCommand }), tone: 'success', priority: 'low' }
+        : failedToast(t, t('status.not_copied'), answer));
     },
   }, t('status.copy'));
 
@@ -57,7 +54,6 @@ export function mountRuntimeStatus(context: ConfigurationContext, copy: StatusCo
             h('li', {}, ...withCode(t('status.signin_step_done'))),
           ),
           h('p', {}, h('small', {}, ...withCode(t('status.signin_alternative')))),
-          live,
         ),
       ),
     ),

@@ -68,8 +68,17 @@ async function checkView(mode: 'dark' | 'light'): Promise<void> {
   assert.equal(await page.locator('tbody tr').nth(1).locator('code').textContent(), 'claude auth login');
   assert.equal(await page.evaluate<string>("document.querySelector('tbody tr:nth-child(1) frontier-badge').dataset.tone"), 'success');
   assert.deepEqual(await undescribed(page), [], 'controls with no data-info, every worker listed');
-  await page.getByRole('button', { name: 'Copy command' }).click();
-  await page.getByText('Command copied.').waitFor();
+  const copy = async (): Promise<{ text: string; tone: string; priority?: string }[]> => {
+    await page.getByRole('button', { name: 'Copy command' }).click();
+    for (let attempt = 0; attempt < 100 && (await page.evaluate<number>('window.toasts.length')) === 0; attempt += 1) await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(await page.locator('[role="status"], [role="alert"]').count(), 0, 'what came of copying is not said inline');
+    return page.evaluate('window.toasts.splice(0)');
+  };
+  assert.deepEqual(await copy(), [{ text: 'Copied claude auth login. Run it in a terminal on the worker.', tone: 'success', priority: 'low' }]);
+  await page.evaluate("window.setCopying({ ok: false, retriable: true, message: 'the window was not in front' })");
+  assert.deepEqual(await copy(), [{ text: 'The command was not copied. The window was not in front. Try again.', tone: 'danger' }], 'one that can be tried again leaves by itself');
+  await page.evaluate("window.setCopying({ ok: false, retriable: false, message: 'This device gives no clipboard.' })");
+  assert.deepEqual(await copy(), [{ text: 'The command was not copied. This device gives no clipboard.', tone: 'danger', priority: 'high' }], 'one where something has to change first stays');
   assert.deepEqual(await page.evaluate<string[]>('window.clipboard'), ['claude auth login']);
   await page.evaluate("window.signIn('w2')");
   let state: string | null = null;
