@@ -29,7 +29,8 @@ export function mountRuntimeStatus(context: ConfigurationContext, copy: StatusCo
     'data-info': t('info.copy'),
     onclick: async () => {
       const answer = await context.clipboard.copy(copy.signInCommand);
-      void context.toasts.show(answer.ok
+      // An older Frontier gives no toasts, and the act finishes there all the same.
+      void context.toasts?.show(answer.ok
         ? { text: t('status.copied', { command: copy.signInCommand }), tone: 'success', priority: 'low' }
         : failedToast(t, t('status.not_copied'), answer));
     },
