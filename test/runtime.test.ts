@@ -204,7 +204,7 @@ test('launch starts the adapter through the launcher, applying the agent definit
   h.machine.env.ANTHROPIC_API_KEY = 'sk-test';
   const runtime = runtimeOf(h);
   await runtime.install();
-  const directory = join(h.base, 'workspace');
+  const directory = join(h.base, 'session');
   mkdirSync(directory);
   const definition = [
     '---',

@@ -60,7 +60,7 @@ test('every bundle implements exactly what the contributions declare', async () 
     assert.equal(singular in declaredHost, !!host && singular in host, `host ${singular}`);
   }
   assert.deepEqual(keys(host?.methods), ids(declaredHost.methods), 'host methods');
-  for (const singular of ['runtime', 'workspaceProvisioner', 'daemon'] as const) {
+  for (const singular of ['runtime', 'daemon'] as const) {
     assert.equal(singular in declaredWorker, !!worker && singular in worker, `worker ${singular}`);
   }
   assert.deepEqual(keys(worker?.workloads), ids(declaredWorker.workloads), 'worker workloads');
