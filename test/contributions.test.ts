@@ -69,6 +69,12 @@ test('every bundle implements exactly what the contributions declare', async () 
   for (const badge of declaredSurface.badges ?? []) assert.ok(actionIds.has(badge.actionId), `badge ${badge.id}`);
 });
 
+test('ask puts Claude Code in its Manual mode and auto in its Auto mode, and allow in none', () => {
+  // The ids claude-agent-acp reports for its modes: `default` is the one it
+  // calls Manual, which asks before every edit and command.
+  assert.deepEqual(contributions.worker?.runtime?.permissionModes, { ask: 'default', auto: 'auto' });
+});
+
 function sources(directory: string): string[] {
   const found: string[] = [];
   for (const entry of readdirSync(directory)) {

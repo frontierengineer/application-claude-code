@@ -9,7 +9,8 @@
   "worker": {
     "runtime": {
       "title": "Claude Code",
-      "options": []
+      "options": [],
+      "permissionModes": { "ask": "default", "auto": "auto" }
     }
   }
 }

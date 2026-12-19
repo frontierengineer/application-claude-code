@@ -49,6 +49,18 @@ On every worker, the worker bundle:
   A cloud provider or an API key is billed per token, said without starting
   Claude Code; signed out there is no account; an expired login says to sign in
   again.
+- **Ties Frontier's permission modes** to Claude Code's own modes, as data in
+  `contributions.json` (`permissionModes`), and Frontier sets the mode:
+  - *Ask for approval* puts Claude Code in `default`, the mode it calls
+    Manual, which asks before every edit and command.
+  - *Auto* puts it in `auto`, where Claude's own classifier allows what it
+    judges safe and asks about the rest. The adapter offers `auto` with every
+    model unless Claude Code's settings turn Auto off; asked for it with a
+    model that has no Auto, it runs in `acceptEdits` instead and reports that
+    mode.
+  - *Allow everything* puts it in no mode. Claude Code starts in the mode its
+    own settings name as `permissions.defaultMode`, else in `auto` where its
+    model has it, else in `default`, and Frontier allows whatever it asks.
 
 Claude Code takes an agent definition through options the Worker does not send,
 so a small launcher sits between the Worker and the adapter. It passes every
@@ -87,7 +99,7 @@ elements, drawn by Frontier's Design System in the person's own appearance.
 
 | Path | What |
 | --- | --- |
-| `contributions.json` | The Application as data: its runtime and configuration view. |
+| `contributions.json` | The Application as data: its runtime, the Claude Code mode each permission mode puts it in, and its configuration view. |
 | `worker.ts`, `src/runtime.ts` | The runtime: probe, install, launch and quotas. |
 | `src/signin.ts` | Reading whether Claude Code is signed in. |
 | `src/models.ts` | Turning Claude Code's models into the interface's models. |
