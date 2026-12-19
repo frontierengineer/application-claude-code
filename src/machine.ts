@@ -17,6 +17,16 @@ export const realMachine: Machine = {
   now: () => Date.now(),
 };
 
+// Whether a process of that id runs on this machine, whoever owns it.
+export function running(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
+
 export function homeOf(machine: Machine): string {
   return machine.env.HOME || machine.env.USERPROFILE || homedir();
 }

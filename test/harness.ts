@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,8 +20,21 @@ export interface Harness {
   advance(milliseconds: number): void;
 }
 
+const made: string[] = [];
+process.on('exit', () => {
+  for (const folder of made) rmSync(folder, { recursive: true, force: true });
+});
+
+// A new folder in the system's temporary directory, removed as the test
+// process exits, once every process its tests started has ended.
+export function temporaryFolder(prefix: string): string {
+  const folder = mkdtempSync(join(tmpdir(), prefix));
+  made.push(folder);
+  return folder;
+}
+
 export function harness(): Harness {
-  const base = mkdtempSync(join(tmpdir(), 'claude-code-test-'));
+  const base = temporaryFolder('claude-code-test-');
   const home = join(base, 'home');
   const fakeBin = join(base, 'bin');
   for (const directory of [home, fakeBin, join(base, 'private'), join(base, 'scratch')]) mkdirSync(directory, { recursive: true });

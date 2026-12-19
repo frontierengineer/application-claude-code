@@ -75,8 +75,15 @@ test('a signed-in worker is ready and reports the models Claude Code lists, grou
     ],
   }]);
   assert.equal(probe.models?.[1]?.versions[0]?.settings, undefined);
-  const cached = JSON.parse(readFileSync(join(h.base, 'private', 'models.json'), 'utf8')) as { version: string };
-  assert.equal(cached.version, adapterVersion);
+  const writtenCache = async (): Promise<{ version: string } | null> => {
+    try {
+      return JSON.parse(readFileSync(join(h.base, 'private', 'models.json'), 'utf8')) as { version: string };
+    } catch {
+      return null;
+    }
+  };
+  const cached = await eventually(writtenCache, (written) => written !== null);
+  assert.equal(cached?.version, adapterVersion);
   const reloaded = createClaudeRuntime(h.context, h.machine);
   assert.equal(probeOf(await reloaded.probe()).models?.length, 3);
 });

@@ -19,6 +19,7 @@ import { type Command, type Machine, firstExecutable, nodeAware, realMachine, ru
 import { type ClaudeModelInfo, toRuntimeModels } from './models.ts';
 import { launcherScript, modelsScript } from './scripts.ts';
 import { signInState } from './signin.ts';
+import { SkillsPlugins } from './skills.ts';
 import { failure, text } from './text.ts';
 import { judgeVersion } from './version.ts';
 
@@ -64,6 +65,7 @@ export function createClaudeRuntime(context: RuntimeContext, machine: Machine = 
   const launcherPath = join(bin, 'claude-launch.mjs');
   const modelsPath = join(bin, 'claude-models.mjs');
   const cachePath = join(context.directories.private, 'models.json');
+  const skillsPlugins = new SkillsPlugins(join(context.directories.private, 'skills'), (message, fields) => void context.logger.warn(message, fields));
   const installer = new Installer(machine);
   let cache: ModelCache | null | undefined;
   let refreshing: Promise<void> | null = null;
@@ -275,6 +277,8 @@ export function createClaudeRuntime(context: RuntimeContext, machine: Machine = 
     }
     const effort = input.model?.settings.effort;
     if (typeof effort === 'string' && effort !== '') options.effort = effort;
+    const plugin = await skillsPlugins.handed(input.skills ?? [], machine.now());
+    if (plugin) options.plugins = [{ type: 'local', path: plugin.path }];
     const environment: Record<string, string> = {
       ...input.environment,
       CLAUDE_AGENT_ACP_PROTOCOL: 'v1',
@@ -282,6 +286,7 @@ export function createClaudeRuntime(context: RuntimeContext, machine: Machine = 
         command: adapter.command.command,
         args: adapter.command.args,
         meta: Object.keys(options).length > 0 ? { claudeCode: { options } } : null,
+        hold: plugin?.hold ?? null,
       }),
     };
     const model = input.model?.modelId ?? (definition.model && definition.model !== 'inherit' ? definition.model : null);

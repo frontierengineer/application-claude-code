@@ -49,9 +49,21 @@ message through untouched, except that it adds the session's options to
   (`agent` and `agents`), with its description, tools, disallowed tools and model.
 - A definition with only tool limits sets `tools` and `disallowedTools`.
 - A model version's effort setting becomes `effort`.
+- The session's Skills become `plugins`: one local plugin, named `frontier`, in
+  this Application's own directory on the worker, holding a copy of each
+  Skill's folder under `skills/<name>/`. Claude Code knows each as
+  `frontier:<name>`. The same Skills with the same files are the same plugin,
+  and other Skills or files make another, so the plugin a running session was
+  handed never changes. A Skill whose name holds anything but letters, digits,
+  `_` and `-`, whose name an earlier Skill has, or whose folder holds no
+  `SKILL.md` is left out, and the log says why. A session with no Skills gets
+  no plugin.
 
 The launcher is a process `spawnAgent` started, so a session survives a reload
-of this Application as the interface promises.
+of this Application as the interface promises. While it runs it holds its
+session's Skills plugin with a file named by its process id; a launch removes
+every plugin that no running launcher holds and no launch handed in the last
+10 minutes.
 
 Every process the Runtime runs has a deadline, so a probe always answers: the
 macOS keychain checks it makes are given 5 seconds each, and the model listing in the
@@ -70,6 +82,7 @@ elements, drawn by Frontier's Design System in the person's own appearance.
 | `src/signin.ts` | Reading whether Claude Code is signed in. |
 | `src/models.ts` | Turning Claude Code's models into the interface's models. |
 | `src/definition.ts` | Reading an agent definition's front matter. |
+| `src/skills.ts` | The plugin that hands a session's Skills to Claude Code, and removing those no session holds. |
 | `src/scripts.ts` | The launcher and the model listing script written to the worker. |
 | `src/installer.ts`, `src/machine.ts`, `src/version.ts` | Finding npm, running installs once at a time and naming a registry that cannot be reached, running processes with a deadline, and judging a version found on the PATH. |
 | `surface.ts`, `src/status-view.ts` | The configuration view. |

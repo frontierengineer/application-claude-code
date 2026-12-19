@@ -1,12 +1,33 @@
 export const launcherScript = `// Written by Frontier's Claude Code Runtime. Starts the Claude Code ACP adapter
 // and passes ACP between it and the Worker untouched, except that it merges the
 // session's options into _meta of session/new, session/load and session/resume.
+// While it runs it holds the Skills plugin the session was handed, which the
+// Runtime removes once nothing holds it.
 import { spawn } from 'node:child_process';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 const launch = JSON.parse(process.env.FRONTIER_CLAUDE_LAUNCH ?? '{}');
 delete process.env.FRONTIER_CLAUDE_LAUNCH;
+hold(launch.hold);
 const methods = new Set(['session/new', 'session/load', 'session/resume', 'session/fork', 'session/resume_session']);
 const child = spawn(launch.command, launch.args ?? [], { stdio: ['pipe', 'inherit', 'inherit'], env: process.env });
+
+function hold(folder) {
+  if (typeof folder !== 'string') return;
+  const held = join(folder, String(process.pid));
+  try {
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(held, '');
+  } catch {
+    return;
+  }
+  process.on('exit', () => {
+    try {
+      rmSync(held, { force: true });
+    } catch {}
+  });
+}
 
 function plain(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);

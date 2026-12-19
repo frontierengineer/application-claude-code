@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { chmodSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { locateNpm } from '../src/installer.ts';
 import { type Machine, nodeAware, run, shimTarget } from '../src/machine.ts';
+import { temporaryFolder } from './harness.ts';
 
 // What Frontier's build carries beside its node.exe.
 const frontierNpmCmd = '@"%~dp0node.exe" "%~dp0..\\lib\\node_modules\\npm\\bin\\npm-cli.js" %*\r\n';
@@ -74,7 +74,7 @@ test('the script a launcher names is found in each form npm and Frontier write t
 });
 
 test('on Windows the npm Frontier carries is run as its node.exe and npm-cli.js, never as npm.cmd', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'windows-npm-'));
+  const root = temporaryFolder('windows-npm-');
   place(root, 'node/bin/node.exe', '');
   place(root, 'node/bin/npm.cmd', frontierNpmCmd);
   const cli = place(root, 'node/lib/node_modules/npm/bin/npm-cli.js', '');
@@ -83,7 +83,7 @@ test('on Windows the npm Frontier carries is run as its node.exe and npm-cli.js,
 });
 
 test('on Windows an npm found on the PATH as npm.cmd is run as the npm-cli.js it launches', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'windows-path-npm-'));
+  const root = temporaryFolder('windows-path-npm-');
   const npmCmd = place(root, 'nodejs/npm.cmd', nodeNpmCmd);
   const cli = place(root, 'nodejs/node_modules/npm/bin/npm-cli.js', '');
   const machine = { ...windows(root), env: { PATH: dirname(npmCmd), PATHEXT: '.COM;.EXE;.BAT;.CMD' } };
@@ -91,7 +91,7 @@ test('on Windows an npm found on the PATH as npm.cmd is run as the npm-cli.js it
 });
 
 test('on Windows a launcher npm installed is answered as what it launches: a Node script with node, a node-shebang script with node, a program as itself', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'windows-shims-'));
+  const root = temporaryFolder('windows-shims-');
   const machine = windows(root);
   const js = place(root, 'node_modules/tool/dist/index.js', '');
   const shebang = place(root, 'node_modules/script/bin/script', '#!/usr/bin/env node\n');
@@ -102,7 +102,7 @@ test('on Windows a launcher npm installed is answered as what it launches: a Nod
 });
 
 test('on Windows a .cmd or .bat whose script cannot be found, or that only runs commands, is not run at all', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'windows-unrunnable-'));
+  const root = temporaryFolder('windows-unrunnable-');
   const machine = windows(root);
   assert.equal(await nodeAware(machine, place(root, 'bin/gone.cmd', cmdShim('..\\gone\\index.js'))), null);
   assert.equal(await nodeAware(machine, place(root, 'bin/plain.bat', '@echo off\r\necho hello\r\n')), null);
@@ -111,7 +111,7 @@ test('on Windows a .cmd or .bat whose script cannot be found, or that only runs 
 });
 
 test('away from Windows a launcher is run as itself, as before', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'posix-launcher-'));
+  const root = temporaryFolder('posix-launcher-');
   const machine: Machine = { ...windows(root), platform: 'linux', execPath: process.execPath };
   const launcher = place(root, 'bin/tool', '#!/bin/sh\necho hello\n');
   assert.deepEqual(await nodeAware(machine, launcher), { command: launcher, args: [] });
