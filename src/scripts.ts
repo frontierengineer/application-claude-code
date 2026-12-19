@@ -104,3 +104,27 @@ try {
   process.exit(1);
 }
 `;
+
+export const quotasScript = `// Written by Frontier's Claude Code Runtime. Prints the plan limits Claude
+// Code reports on this machine as JSON, without starting a conversation.
+const [sdk, cwd] = process.argv.slice(2);
+const deadline = setTimeout(() => {
+  process.stdout.write(JSON.stringify({ error: 'Claude Code did not tell its quotas within 30 seconds.' }));
+  process.exit(2);
+}, 30_000);
+try {
+  const { query } = await import(sdk);
+  const never = (async function* () { await new Promise(() => undefined); })();
+  const session = query({ prompt: never, options: { cwd, persistSession: false } });
+  const ask = session.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET;
+  if (typeof ask !== 'function') throw new Error('This Claude Code does not tell its quotas.');
+  const usage = await ask.call(session, { skipBehaviors: true });
+  process.stdout.write(JSON.stringify({ usage: { subscription_type: usage.subscription_type, rate_limits_available: usage.rate_limits_available, rate_limits: usage.rate_limits } }));
+  clearTimeout(deadline);
+  try { session.close?.(); } catch {}
+  process.exit(0);
+} catch (error) {
+  process.stdout.write(JSON.stringify({ error: String(error?.message ?? error) }));
+  process.exit(1);
+}
+`;

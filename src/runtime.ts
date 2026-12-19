@@ -11,13 +11,15 @@ import type {
   RuntimeLaunchInput,
   RuntimeModel,
   RuntimeProbe,
+  RuntimeQuotas,
   Unavailable,
 } from '../../application';
 import { agentName, isEmptyDefinition, parseAgentDefinition } from './definition.ts';
 import { type InstallOutcome, Installer, npmInstall } from './installer.ts';
 import { type Command, type Machine, firstExecutable, nodeAware, realMachine, run, which } from './machine.ts';
 import { type ClaudeModelInfo, toRuntimeModels } from './models.ts';
-import { launcherScript, modelsScript } from './scripts.ts';
+import { quotasOfRun, quotasWithoutAsking } from './quotas.ts';
+import { launcherScript, modelsScript, quotasScript } from './scripts.ts';
 import { signInState } from './signin.ts';
 import { SkillsPlugins } from './skills.ts';
 import { failure, text } from './text.ts';
@@ -31,6 +33,7 @@ export const adapterMinimum = '0.108.0';
 
 const refreshAfterMilliseconds = 12 * 60 * 60 * 1000;
 const retryRefreshAfterMilliseconds = 10 * 60 * 1000;
+const quotasWithinMilliseconds = 30_000;
 
 interface Adapter {
   command: Command;
@@ -64,6 +67,7 @@ export function createClaudeRuntime(context: RuntimeContext, machine: Machine = 
   const bin = join(context.directories.private, 'bin');
   const launcherPath = join(bin, 'claude-launch.mjs');
   const modelsPath = join(bin, 'claude-models.mjs');
+  const quotasPath = join(bin, 'claude-quotas.mjs');
   const cachePath = join(context.directories.private, 'models.json');
   const skillsPlugins = new SkillsPlugins(join(context.directories.private, 'skills'), (message, fields) => void context.logger.warn(message, fields));
   const installer = new Installer(machine);
@@ -75,6 +79,7 @@ export function createClaudeRuntime(context: RuntimeContext, machine: Machine = 
     await mkdir(bin, { recursive: true });
     await writeIfChanged(launcherPath, launcherScript);
     await writeIfChanged(modelsPath, modelsScript);
+    await writeIfChanged(quotasPath, quotasScript);
   }
 
   async function privateAdapter(): Promise<Adapter | null> {
@@ -229,6 +234,26 @@ export function createClaudeRuntime(context: RuntimeContext, machine: Machine = 
     }
   }
 
+  // Asked of Claude Code itself, which reads its own sign-in and asks
+  // Anthropic as its own /usage does; no token passes through this Runtime.
+  async function quotas(): Promise<RuntimeQuotas | Failure | Unavailable> {
+    try {
+      if (installer.busy) return { ok: false, unavailable: true, message: t('probe.installing') };
+      const adapter = await locateAdapter();
+      const signIn = await signInState(machine);
+      const answered = quotasWithoutAsking(signIn, t, signIn.state === 'expired' ? await signInCommand(adapter) : '');
+      if (answered) return answered;
+      if (!adapter) return { ok: false, unavailable: true, message: t('quotas.missing') };
+      const sdk = sdkOf(adapter);
+      if (!sdk) return quotasOfRun({ code: null, stdout: '', stderr: '', error: t('quotas.no_sdk') }, t);
+      await writeScripts();
+      const ran = await run(machine, { command: machine.execPath, args: [quotasPath] }, [pathToFileURL(sdk).href, context.directories.scratch], { cwd: context.directories.scratch, timeoutMilliseconds: quotasWithinMilliseconds + 5_000 });
+      return quotasOfRun(ran, t);
+    } catch (error) {
+      return failure(t('quotas.could_not_run', { reason: error instanceof Error ? error.message : String(error) }), true);
+    }
+  }
+
   function installReason(outcome: Extract<InstallOutcome, { ok: false }>): string {
     if (!outcome.unreached) return outcome.reason;
     const { host, code, certificate } = outcome.unreached;
@@ -298,5 +323,5 @@ export function createClaudeRuntime(context: RuntimeContext, machine: Machine = 
 
   void writeScripts().catch((error: unknown) => void context.logger.warn('The launch scripts could not be written', { reason: String(error) }));
 
-  return { probe, install, launch };
+  return { probe, install, launch, quotas };
 }

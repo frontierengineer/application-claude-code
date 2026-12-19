@@ -39,6 +39,16 @@ On every worker, the worker bundle:
   with the effort levels it supports as a setting.
 - **Launches** one agent per session with `spawnAgent`, speaking version 1 of
   the Agent Client Protocol. The chosen model is set with `ANTHROPIC_MODEL`.
+- **Tells its quotas** when the Usage view asks, which the worker does at most
+  once every five minutes. Signed in to a Claude subscription, it asks Claude
+  Code itself, through the SDK it installed, as Claude Code's own `/usage`
+  does: the plan, the share used of each window (the 5-hour session, the week,
+  and the week of each model the plan scopes) with when each resets, and the
+  extra usage turned on. Claude Code reads its own sign-in; no token passes
+  through this Application, and it skips its scan of the worker's transcripts.
+  A cloud provider or an API key is billed per token, said without starting
+  Claude Code; signed out there is no account; an expired login says to sign in
+  again.
 
 Claude Code takes an agent definition through options the Worker does not send,
 so a small launcher sits between the Worker and the adapter. It passes every
@@ -78,12 +88,13 @@ elements, drawn by Frontier's Design System in the person's own appearance.
 | Path | What |
 | --- | --- |
 | `contributions.json` | The Application as data: its runtime and configuration view. |
-| `worker.ts`, `src/runtime.ts` | The runtime: probe, install and launch. |
+| `worker.ts`, `src/runtime.ts` | The runtime: probe, install, launch and quotas. |
 | `src/signin.ts` | Reading whether Claude Code is signed in. |
 | `src/models.ts` | Turning Claude Code's models into the interface's models. |
+| `src/quotas.ts` | Turning what Claude Code tells of its plan's limits into the interface's quotas. |
 | `src/definition.ts` | Reading an agent definition's front matter. |
 | `src/skills.ts` | The plugin that hands a session's Skills to Claude Code, and removing those no session holds. |
-| `src/scripts.ts` | The launcher and the model listing script written to the worker. |
+| `src/scripts.ts` | The launcher, and the model listing and quotas scripts, written to the worker. |
 | `src/installer.ts`, `src/machine.ts`, `src/version.ts` | Finding npm, running installs once at a time and naming a registry that cannot be reached, running processes with a deadline, and judging a version found on the PATH. |
 | `surface.ts`, `src/status-view.ts` | The configuration view. |
 | `translations.json` | Every message a person reads, by token. |
