@@ -17,6 +17,10 @@ const windowKey = /^(five_hour|seven_day)_[a-z_]+$/;
 const fields = (value: unknown): Fields | null => (value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as Fields) : null);
 const share = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null);
 
+// Who serves the models as this sign-in reaches them: the word its quotas
+// name the account by.
+export const providerOf = (signIn: SignIn): string => (signIn.state === 'signed_in' ? clouds[signIn.how] ?? anthropic : anthropic);
+
 const one = (account: RuntimeQuotaAccount): RuntimeQuotas => ({ accounts: [account] });
 const metered = (provider: string, reason: string): RuntimeQuotas => one({ provider, status: 'metered', windows: [], reason });
 const unavailable = (reason: string, plan?: string): RuntimeQuotas => one({ provider: anthropic, ...(plan ? { plan } : {}), status: 'unavailable', windows: [], reason });

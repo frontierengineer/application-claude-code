@@ -42,10 +42,12 @@ On every worker, the worker bundle:
   not trust is said as such.
 - **Lists models** by asking the Claude Agent SDK which models it supports, in
   the background, and keeps them for 12 hours. Each model is grouped by family,
-  with the effort levels it supports as a setting.
+  with the effort levels it supports as a setting. Each names its provider,
+  Anthropic or the cloud Claude Code is set to use, as its quotas do, so
+  Frontier's Models view counts what its turns used to that provider.
 - **Launches** one agent per session with `spawnAgent`, speaking version 1 of
   the Agent Client Protocol. The chosen model is set with `ANTHROPIC_MODEL`.
-- **Tells its quotas** when the Usage view asks, which the worker does at most
+- **Tells its quotas** when the Models view asks, which the worker does at most
   once every five minutes. Signed in to a Claude subscription, it asks Claude
   Code itself, through the SDK it installed, as Claude Code's own `/usage`
   does: the plan, the share used of each window (the 5-hour session, the week,

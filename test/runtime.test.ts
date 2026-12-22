@@ -66,6 +66,12 @@ test('a signed-in worker is ready and reports the models Claude Code lists, grou
   assert.equal(probe.ready, true);
   assert.equal(probe.reason, undefined);
   assert.deepEqual(probe.models?.map((model) => model.label), ['Claude Opus', 'Claude Sonnet', 'Claude Haiku']);
+  assert.deepEqual(probe.models?.map((model) => model.provider), ['Anthropic', 'Anthropic', 'Anthropic'], 'each model names who serves it, as its quotas do');
+  delete h.machine.env.ANTHROPIC_API_KEY;
+  h.machine.env.CLAUDE_CODE_USE_BEDROCK = '1';
+  assert.deepEqual(probeOf(await runtime.probe({ recheck: true })).models?.map((model) => model.provider), ['Amazon Bedrock', 'Amazon Bedrock', 'Amazon Bedrock'], 'and the cloud Claude Code is set to use');
+  delete h.machine.env.CLAUDE_CODE_USE_BEDROCK;
+  h.machine.env.ANTHROPIC_API_KEY = 'sk-test';
   const opus = probe.models?.[0];
   assert.deepEqual(opus?.versions.map((version) => version.id), ['opus', 'claude-opus-5-5[1m]']);
   assert.equal(opus?.versions[1]?.contextWindow, 1_000_000);

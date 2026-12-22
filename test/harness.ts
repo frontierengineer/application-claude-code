@@ -60,7 +60,7 @@ export function harness(): Harness {
   const context = {
     applicationId: 'github.com/frontierengineer/application-claude-code',
     directories: { private: join(base, 'private'), scratch: join(base, 'scratch') },
-    translate: (token: string) => translations.en?.[token] ?? token,
+    translate: (token: string, values: Record<string, string | number> = {}) => (translations.en?.[token] ?? token).replace(/\{([a-z]\w*)\}/g, (whole: string, name: string) => (name in values ? String(values[name]) : whole)),
     logger: { debug: log('debug'), info: log('info'), warn: log('warn'), error: log('error') },
     spawnAgent: async (options: SpawnAgentOptions): Promise<Result<SpawnedAgent>> => {
       spawned.push(options);

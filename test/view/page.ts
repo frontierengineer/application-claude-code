@@ -19,7 +19,7 @@ const workerHandlers: (() => void)[] = [];
 
 const context = {
   applicationId: 'github.com/frontierengineer/application-claude-code',
-  translate: (token: string) => (translations.en as Record<string, string>)[token] ?? token,
+  translate: (token: string, values: Record<string, string | number> = {}) => ((translations.en as Record<string, string>)[token] ?? token).replace(/\{([a-z]\w*)\}/g, (whole: string, name: string) => (name in values ? String(values[name]) : whole)),
   workers: {
     list: async () => ok(workers.map((worker) => ({ id: worker.id, title: () => worker.title, isConnected: () => worker.connected }))),
     onChanged: (handler: () => void) => {
