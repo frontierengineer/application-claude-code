@@ -1,6 +1,6 @@
 import type { ConfigurationContext, Runtime, Worker } from '../../application';
 import { h, icon, style, withCode } from './dom.ts';
-import { failedToast, text } from './text.ts';
+import { text } from './text.ts';
 
 // The Design System draws everything here; this only bounds the line length.
 const css = `
@@ -11,30 +11,12 @@ const css = `
 const shownModels = 6;
 const workersIcon = 'M4 5h16v10H4zM8 19h8M12 15v4';
 
-export interface StatusCopy {
-  signInCommand: string;
-}
-
 type Tone = 'success' | 'warning' | 'muted';
 type Row = { worker: Worker; tone: Tone; status: string; reason: string | null; models: string[] };
 
-export function mountRuntimeStatus(context: ConfigurationContext, copy: StatusCopy): void {
+export function mountRuntimeStatus(context: ConfigurationContext): void {
   const t = (token: string, values: Record<string, string | number> = {}) => text(context, token, values);
   const workersSection = h('section', { 'aria-labelledby': 'workers-heading' });
-
-  const copyButton = h('button', {
-    type: 'button',
-    'data-size': 'small',
-    'data-info-title': t('status.copy'),
-    'data-info': t('info.copy'),
-    onclick: async () => {
-      const answer = await context.clipboard.copy(copy.signInCommand);
-      // An older Frontier gives no toasts, and the act finishes there all the same.
-      void context.toasts?.show(answer.ok
-        ? { text: t('status.copied', { command: copy.signInCommand }), tone: 'success', priority: 'low' }
-        : failedToast(t, t('status.not_copied'), answer));
-    },
-  }, t('status.copy'));
 
   document.body.append(
     style(css),
@@ -49,11 +31,7 @@ export function mountRuntimeStatus(context: ConfigurationContext, copy: StatusCo
       h('section', { 'aria-labelledby': 'signin-heading' },
         h('frontier-stack', { gap: '3' },
           h('h3', { id: 'signin-heading' }, t('status.signin_heading')),
-          h('ol', {},
-            h('li', {}, ...withCode(t('status.signin_step_terminal'))),
-            h('li', {}, h('frontier-row', { wrap: true }, h('span', {}, t('status.signin_step_run')), h('code', {}, copy.signInCommand), copyButton)),
-            h('li', {}, ...withCode(t('status.signin_step_done'))),
-          ),
+          h('p', {}, t('status.signin')),
           h('p', {}, h('small', {}, ...withCode(t('status.signin_alternative')))),
         ),
       ),

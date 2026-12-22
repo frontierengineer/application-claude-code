@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { chmodSync, mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { Failure, LaunchedAgent, RuntimeImplementation, RuntimeLaunchInput, RuntimeProbe } from '../../application';
 import { adapterVersion, createClaudeRuntime } from '../src/runtime.ts';
-import { signInState } from '../src/signin.ts';
+import { SignIns } from '../src/signin.ts';
 import { eventually, harness, request } from './harness.ts';
 
 function runtimeOf(h: ReturnType<typeof harness>): RuntimeImplementation {
@@ -46,7 +47,14 @@ test('a worker without Claude Code reports it missing, and install puts the pinn
   assert.equal(signedOut.ready, false);
   assert.equal(signedOut.missing, undefined);
   const cli = join(h.base, 'private', 'agent', 'node_modules', '@anthropic-ai', 'claude-agent-sdk-linux-x64', 'claude');
-  assert.equal(signedOut.reason, `Claude Code is not signed in on this worker. Open a terminal on the worker and run \`"${cli}" auth login\`, or set ANTHROPIC_API_KEY in the worker's environment.`);
+  assert.equal(signedOut.reason, 'Not signed in on this Worker. Sign in from the Models view.');
+  assert.deepEqual(signedOut.signIn, {
+    signedIn: false,
+    methods: [
+      { id: 'subscription', label: 'Claude subscription', description: 'Pro, Max, Team or Enterprise, signed in at claude.ai', command: cli, args: ['auth', 'login', '--claudeai'] },
+      { id: 'console', label: 'Anthropic Console', description: 'Billed per token', command: cli, args: ['auth', 'login', '--console'] },
+    ],
+  });
 });
 
 test('a signed-in worker is ready and reports the models Claude Code lists, grouped by family with their effort levels', async () => {
@@ -97,6 +105,7 @@ test('an install that cannot reach the registry says so, waits before it is trie
   assert.equal(failed.message, "Installing Claude Code did not finish: this worker can't reach registry.npmjs.org (ENOTFOUND), so npm cannot download Claude Code. Check the worker's network connection, and its proxy if it needs one: npm reads HTTPS_PROXY and its own `proxy` setting.");
   const waiting = probeOf(await runtime.probe());
   assert.equal(waiting.missing, undefined);
+  assert.equal(probeOf(await runtime.probe({ recheck: false })).missing, true, 'a Frontier that times the tries itself is told it is still missing');
   assert.match(waiting.reason ?? '', /did not finish: this worker can't reach registry\.npmjs\.org .*It is tried again in 1 min\.$/);
   h.advance(61_000);
   assert.equal(probeOf(await runtime.probe()).missing, true);
@@ -137,20 +146,83 @@ test('without npm the install says so', async () => {
   assert.equal(failureOf(await runtime.install()).message, 'Installing Claude Code did not finish: npm is not on this worker.');
 });
 
-test('the sign-in is read from a key, a refreshable login, an expired login and an API key helper', async () => {
+const saidBy = (h: ReturnType<typeof harness>, status: Record<string, unknown> | string): void => {
+  writeFileSync(join(h.home, 'claude-status.json'), typeof status === 'string' ? status : JSON.stringify(status));
+};
+const askedOf = (h: ReturnType<typeof harness>): number => {
+  try {
+    return readFileSync(join(h.home, 'asked-claude.log'), 'utf8').trim().split('\n').length;
+  } catch {
+    return 0;
+  }
+};
+const max = { loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', email: 'person@example.com', orgName: 'Person', subscriptionType: 'max' };
+
+test('the sign-in is asked of Claude Code, kept, and asked again on recheck, once its credential file changes, once the login expires and after ten minutes', async () => {
   const h = harness();
   const runtime = runtimeOf(h);
   await runtime.install();
-  const reason = async () => probeOf(await runtime.probe());
+  const probe = async (recheck = false) => probeOf(await runtime.probe({ recheck }));
+  assert.equal((await probe()).signIn?.signedIn, false);
+  const first = askedOf(h);
+  saidBy(h, max);
+  assert.equal((await probe()).ready, false, 'the answer is kept');
+  assert.equal(askedOf(h), first);
+  const signedIn = await probe(true);
+  assert.equal(signedIn.ready, true);
+  assert.deepEqual([signedIn.signIn?.signedIn, signedIn.signIn?.account], [true, 'Claude Max']);
+  assert.equal(JSON.stringify(signedIn).includes('erson'), false, 'neither the email address nor the organisation is reported');
+  assert.equal(askedOf(h), first + 1);
+
   mkdirSync(join(h.home, '.claude'));
-  writeFileSync(join(h.home, '.claude', '.credentials.json'), JSON.stringify({ claudeAiOauth: { accessToken: 'a', expiresAt: Date.parse('2026-01-01') } }));
-  assert.match((await reason()).reason ?? '', /^The Claude Code sign-in on this worker has expired\./);
-  writeFileSync(join(h.home, '.claude', '.credentials.json'), JSON.stringify({ claudeAiOauth: { accessToken: 'a', refreshToken: 'r', expiresAt: Date.parse('2026-01-01') } }));
-  assert.equal((await reason()).ready, true);
-  writeFileSync(join(h.home, '.claude', '.credentials.json'), '"garbage"');
-  assert.equal((await reason()).ready, false);
-  writeFileSync(join(h.home, '.claude', 'settings.json'), JSON.stringify({ apiKeyHelper: '~/bin/key' }));
-  assert.equal((await reason()).ready, true);
+  const credential = join(h.home, '.claude', '.credentials.json');
+  writeFileSync(credential, '');
+  saidBy(h, { ...max, subscriptionType: 'pro', loginExpiresAt: h.machine.now() + 120_000 });
+  assert.equal((await probe()).signIn?.account, 'Claude Pro');
+  utimesSync(credential, 1, 1);
+  await probe();
+  assert.equal(askedOf(h), first + 3);
+  h.advance(121_000);
+  const expired = await probe();
+  assert.deepEqual([expired.ready, expired.signIn?.signedIn, expired.reason], [false, false, 'The Claude Code sign-in on this Worker has expired. Sign in again from the Models view.']);
+  h.advance(9 * 60_000);
+  await probe();
+  assert.equal(askedOf(h), first + 4);
+  h.advance(61_000);
+  saidBy(h, { loggedIn: true, authMethod: 'api_key', apiProvider: 'firstParty' });
+  assert.equal((await probe()).signIn?.account, 'Anthropic Console');
+});
+
+test('the credential file is never opened, a cloud provider and a key set in the environment are named, and an answer that cannot be read is told as neither', { timeout: 60_000 }, async () => {
+  const h = harness();
+  const runtime = runtimeOf(h);
+  await runtime.install();
+  mkdirSync(join(h.home, '.claude'));
+  execFileSync('mkfifo', [join(h.home, '.claude', '.credentials.json')]);
+  const signIn = async () => { const { ready, signIn: told } = probeOf(await runtime.probe({ recheck: true })); return [ready, told?.signedIn, told?.account]; };
+  assert.deepEqual(await signIn(), [false, false, undefined]);
+  saidBy(h, { loggedIn: true, authMethod: 'third_party', apiProvider: 'bedrock' });
+  assert.deepEqual(await signIn(), [true, true, 'Amazon Bedrock']);
+  saidBy(h, 'error: unknown command');
+  assert.deepEqual(await signIn(), [true, null, undefined]);
+  h.machine.env.ANTHROPIC_API_KEY = 'sk-test';
+  const asked = askedOf(h);
+  assert.deepEqual(await signIn(), [true, true, 'API key']);
+  assert.equal(askedOf(h), asked, 'a key in the environment is not asked about');
+});
+
+test("the person's own claude signs in when it takes a pasted code, and an older one is passed over for the adapter's", async () => {
+  for (const [version, own] of [['2.1.126', true], ['2.1.125', false]] as const) {
+    const h = harness();
+    const runtime = runtimeOf(h);
+    await runtime.install();
+    h.machine.env.FAKE_CLAUDE_VERSION = version;
+    const path = join(h.fakeBin, 'claude');
+    writeFileSync(path, `#!/bin/sh\nexec "${process.execPath}" "${new URL('./fixtures/fake-claude.mjs', import.meta.url).pathname}" "$@"\n`);
+    chmodSync(path, 0o755);
+    const way = probeOf(await runtime.probe({ recheck: false })).signIn?.methods[0];
+    assert.equal(way?.command === path, own, `${version}: ${way?.command}`);
+  }
 });
 
 function adapterOnPath(h: ReturnType<typeof harness>, version: string): string {
@@ -292,7 +364,7 @@ test('launch is refused with the reason while Claude Code is missing or signed o
   assert.equal(failureOf(await runtime.launch(launchInput(h.home))).message, 'Claude Code is not installed on this worker yet. It is installed automatically, then the session starts.');
   await runtime.install();
   const refused = failureOf(await runtime.launch(launchInput(h.home)));
-  assert.match(refused.message, /^Claude Code is not signed in on this worker\./);
+  assert.match(refused.message, /^Not signed in on this Worker\./);
   assert.equal(refused.retriable, true);
   assert.equal(h.spawned.length, 0);
 });
@@ -307,16 +379,18 @@ function fakeSecurity(h: ReturnType<typeof harness>, script: string): { command:
 test('on a Mac a locked keychain is told apart from a signed-out one, and its reason says how to unlock it', async () => {
   const h = harness();
   const mac = { ...h.machine, platform: 'darwin' as const };
-  const locked = 'if [ "$1" = show-keychain-info ]; then echo "security: SecKeychainCopySettings: User interaction is not allowed." >&2; exit 36; fi; exit 0';
-  assert.deepEqual(await signInState(mac, fakeSecurity(h, locked)), { state: 'keychain_locked' });
-  const lockedAndHidden = 'if [ "$1" = find-generic-password ]; then exit 36; fi; exit 0';
-  assert.deepEqual(await signInState(mac, fakeSecurity(h, lockedAndHidden)), { state: 'keychain_locked' });
-  const unlockedSignedIn = 'exit 0';
-  assert.deepEqual(await signInState(mac, fakeSecurity(h, unlockedSignedIn)), { state: 'signed_in', how: 'keychain' });
-  const unlockedSignedOut = 'if [ "$1" = find-generic-password ]; then echo "security: SecKeychainSearchCopyNext: The specified item could not be found in the keychain." >&2; exit 44; fi; exit 0';
-  assert.deepEqual(await signInState(mac, fakeSecurity(h, unlockedSignedOut)), { state: 'signed_out' });
+  const path = join(h.fakeBin, 'claude');
+  writeFileSync(path, `#!/bin/sh\nexec "${process.execPath}" "${new URL('./fixtures/fake-claude.mjs', import.meta.url).pathname}" "$@"\n`);
+  chmodSync(path, 0o755);
+  const cli = { command: path, args: [] };
+  const state = (script: string) => new SignIns(mac, fakeSecurity(h, script)).state(cli);
+  const locked = 'echo "security: SecKeychainCopySettings: User interaction is not allowed." >&2; exit 36';
+  assert.deepEqual(await state(locked), { state: 'keychain_locked' });
+  assert.deepEqual(await state('exit 0'), { state: 'signed_out' });
+  saidBy(h, max);
+  assert.deepEqual(await state(locked), { state: 'signed_in', how: 'claude.ai', account: 'Claude Max' });
   mac.env = { ...mac.env, ANTHROPIC_API_KEY: 'sk-test' };
-  assert.deepEqual(await signInState(mac, fakeSecurity(h, locked)), { state: 'signed_in', how: 'ANTHROPIC_API_KEY' });
+  assert.deepEqual(await state(locked), { state: 'signed_in', how: 'ANTHROPIC_API_KEY', account: 'API key' });
   const translations = JSON.parse(readFileSync(new URL('../translations.json', import.meta.url), 'utf8')) as { en: Record<string, string> };
   assert.match(translations.en['probe.keychain_locked'] ?? '', /security unlock-keychain ~\/Library\/Keychains\/login\.keychain-db/);
 });

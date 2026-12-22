@@ -70,24 +70,23 @@ test('an error from the script, a run that did not finish and output that is not
 });
 
 test('a cloud provider, an API key, an API key helper and a key kept from an old sign-in are billed per token, without asking Claude Code; signed out there is no account, and an expired sign-in or a locked keychain says what to do', () => {
-  const unasked = (how: string) => quotasWithoutAsking({ state: 'signed_in', how }, t, 'claude auth login');
+  const unasked = (how: string) => quotasWithoutAsking({ state: 'signed_in', how, account: '' }, t);
   assert.deepEqual(unasked('CLAUDE_CODE_USE_BEDROCK'), { accounts: [{ provider: 'Amazon Bedrock', status: 'metered', windows: [], reason: 'Billed by Amazon Bedrock; no quota' }] });
   assert.deepEqual(unasked('CLAUDE_CODE_USE_VERTEX'), { accounts: [{ provider: 'Google Vertex AI', status: 'metered', windows: [], reason: 'Billed by Google Vertex AI; no quota' }] });
   assert.deepEqual(unasked('CLAUDE_CODE_USE_FOUNDRY'), { accounts: [{ provider: 'Microsoft Foundry', status: 'metered', windows: [], reason: 'Billed by Microsoft Foundry; no quota' }] });
-  for (const how of ['ANTHROPIC_API_KEY', 'apiKeyHelper', 'primaryApiKey']) {
+  for (const how of ['ANTHROPIC_API_KEY', 'api_key_helper', 'api_key']) {
     assert.deepEqual(unasked(how), { accounts: [{ provider: 'Anthropic', status: 'metered', windows: [], reason: 'Billed per token through the Anthropic Console; no quota' }] });
   }
-  for (const how of ['credentials', 'keychain', 'CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_AUTH_TOKEN']) assert.equal(unasked(how), null, `${how} is asked of Claude Code`);
-  assert.deepEqual(quotasWithoutAsking({ state: 'signed_out' }, t, 'claude auth login'), { accounts: [] });
-  assert.deepEqual(quotasWithoutAsking({ state: 'expired' }, t, 'claude auth login'), { accounts: [{ provider: 'Anthropic', status: 'expired', windows: [], reason: 'Sign in again: run `claude auth login` on this worker' }] });
-  assert.deepEqual(quotasWithoutAsking({ state: 'keychain_locked' }, t, 'claude auth login'), {
+  for (const how of ['claude.ai', 'CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_AUTH_TOKEN']) assert.equal(unasked(how), null, `${how} is asked of Claude Code`);
+  assert.deepEqual(quotasWithoutAsking({ state: 'signed_out' }, t), { accounts: [] });
+  assert.deepEqual(quotasWithoutAsking({ state: 'expired' }, t), { accounts: [{ provider: 'Anthropic', status: 'expired', windows: [], reason: 'Sign in again from the Models view' }] });
+  assert.deepEqual(quotasWithoutAsking({ state: 'keychain_locked' }, t), {
     accounts: [{ provider: 'Anthropic', status: 'unavailable', windows: [], reason: 'The macOS keychain on this worker is locked, so Claude Code cannot read its sign-in' }],
   });
 });
 
 const signedIn = (h: ReturnType<typeof harness>): void => {
-  mkdirSync(join(h.home, '.claude'), { recursive: true });
-  writeFileSync(join(h.home, '.claude', '.credentials.json'), JSON.stringify({ claudeAiOauth: { accessToken: 'a', refreshToken: 'r', expiresAt: Date.parse('2027-01-01') } }));
+  writeFileSync(join(h.home, 'claude-status.json'), JSON.stringify({ loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', subscriptionType: 'max' }));
 };
 const quotasOf = async (runtime: RuntimeImplementation): Promise<unknown> => {
   assert.equal(typeof runtime.quotas, 'function', 'the runtime has a quotas hook');
@@ -104,8 +103,8 @@ const asked = (log: string): { asked: unknown; persistSession: unknown }[] => {
 test('signed in to a Claude subscription, the runtime asks Claude Code itself, through the SDK it installed, skipping its scan of the local transcripts and keeping no session', async () => {
   const h = harness();
   const runtime = createClaudeRuntime(h.context, h.machine);
-  assert.equal(await runtime.install(), undefined);
   signedIn(h);
+  assert.equal(await runtime.install(), undefined);
   const log = join(h.base, 'usage.jsonl');
   h.machine.env.FAKE_SDK_USAGE_LOG = log;
   assert.deepEqual(await quotasOf(runtime), { accounts: [{
@@ -120,13 +119,11 @@ test('signed in to a Claude subscription, the runtime asks Claude Code itself, t
   assert.deepEqual(await quotasOf(runtime), { accounts: [{ provider: 'Anthropic', status: 'unavailable', windows: [], reason: 'Claude Code could not tell its quotas: the sign-in could not be refreshed' }] });
 });
 
-test('on a cloud provider or with an API key the runtime answers billed per token and never starts Claude Code; signed out it answers no account; signed in without Claude Code installed it is unavailable', async () => {
+test('on a cloud provider or with an API key the runtime answers billed per token and never starts Claude Code; signed out it answers no account; without Claude Code installed it is unavailable', async () => {
   const missing = harness();
-  signedIn(missing);
   assert.deepEqual(await quotasOf(createClaudeRuntime(missing.context, missing.machine)), { ok: false, unavailable: true, message: 'Claude Code is not installed on this worker yet.' });
   const h = harness();
   const runtime = createClaudeRuntime(h.context, h.machine);
-  assert.deepEqual(await quotasOf(runtime), { accounts: [] }, 'signed out, there is no account, installed or not');
   assert.equal(await runtime.install(), undefined);
   const log = join(h.base, 'usage.jsonl');
   h.machine.env.FAKE_SDK_USAGE_LOG = log;

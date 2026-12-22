@@ -30,5 +30,5 @@ writeFileSync(join(sdk, 'package.json'), JSON.stringify({ name: '@anthropic-ai/c
 copyFileSync(join(here, 'fake-sdk.mjs'), join(sdk, 'sdk.mjs'));
 const platform = join(prefix, 'node_modules', '@anthropic-ai', 'claude-agent-sdk-linux-x64');
 mkdirSync(platform, { recursive: true });
-writeFileSync(join(platform, 'claude'), '#!/bin/sh\necho claude\n');
+writeFileSync(join(platform, 'claude'), `#!/bin/sh\nexec "${process.execPath}" "${join(here, 'fake-claude.mjs')}" "$@"\n`);
 chmodSync(join(platform, 'claude'), 0o755);

@@ -20,7 +20,7 @@ import { type Command, type Machine, firstExecutable, nodeAware, realMachine, ru
 import { type ClaudeModelInfo, toRuntimeModels } from './models.ts';
 import { quotasOfRun, quotasWithoutAsking } from './quotas.ts';
 import { launcherScript, modelsScript, quotasScript } from './scripts.ts';
-import { signInState } from './signin.ts';
+import { type SignIn, SignIns, runtimeSignIn } from './signin.ts';
 import { SkillsPlugins } from './skills.ts';
 import { failure, text } from './text.ts';
 import { judgeVersion } from './version.ts';
@@ -74,6 +74,7 @@ export function createClaudeRuntime(context: RuntimeContext, machine: Machine = 
   const cachePath = join(context.directories.private, 'models.json');
   const skillsPlugins = new SkillsPlugins(join(context.directories.private, 'skills'), (message, fields) => void context.logger.warn(message, fields));
   const installer = new Installer(machine);
+  const signIns = new SignIns(machine);
   let cache: ModelCache | null | undefined;
   let refreshing: Promise<void> | null = null;
   let refreshFailedAt = 0;
@@ -162,10 +163,14 @@ export function createClaudeRuntime(context: RuntimeContext, machine: Machine = 
     return null;
   }
 
-  async function signInCommand(adapter: Adapter | null): Promise<string> {
-    if (await which(machine, 'claude')) return 'claude auth login';
-    const cli = adapter ? await bundledCli(adapter) : null;
-    return cli ? `"${cli}" auth login` : 'claude auth login';
+  async function cliOf(adapter: Adapter | null): Promise<Command | null> {
+    return signIns.cli(adapter ? await bundledCli(adapter) : null);
+  }
+
+  function notSignedIn(signIn: SignIn): string | null {
+    if (signIn.state === 'signed_out') return t('probe.signed_out');
+    if (signIn.state === 'expired') return t('probe.expired');
+    return signIn.state === 'keychain_locked' ? t('probe.keychain_locked') : null;
   }
 
   async function loadCache(): Promise<ModelCache | null> {
@@ -212,24 +217,26 @@ export function createClaudeRuntime(context: RuntimeContext, machine: Machine = 
     return fresh && stored ? stored.models : [];
   }
 
-  async function probe(): Promise<RuntimeProbe | Failure | Unavailable> {
+  // A Frontier that asks with an input times the tries of a failed install
+  // itself; one that asks with none tries at every probe that says missing.
+  async function probe(input?: { recheck: boolean }): Promise<RuntimeProbe | Failure | Unavailable> {
     try {
       if (installer.busy) return { ready: false, reason: t('probe.installing') };
       const adapter = await locateAdapter();
       if (!adapter) {
-        const failed = installer.failure();
+        const failed = input ? null : installer.failure();
         if (failed) {
           const minutes = Math.max(1, Math.ceil((failed.retryAt - machine.now()) / 60_000));
           return { ready: false, reason: t('probe.install_failed', { reason: failed.message, minutes }) };
         }
         return { ready: false, missing: true, reason: t('probe.missing') };
       }
-      const signIn = await signInState(machine);
-      const models = await currentModels(adapter, signIn.state === 'signed_in');
-      const answer: RuntimeProbe = { ready: signIn.state === 'signed_in' };
-      if (signIn.state === 'signed_out') answer.reason = t('probe.signed_out', { command: await signInCommand(adapter) });
-      if (signIn.state === 'expired') answer.reason = t('probe.expired', { command: await signInCommand(adapter) });
-      if (signIn.state === 'keychain_locked') answer.reason = t('probe.keychain_locked');
+      const cli = await cliOf(adapter);
+      const signIn = await signIns.state(cli, input?.recheck);
+      const reason = notSignedIn(signIn);
+      const models = await currentModels(adapter, reason === null);
+      const answer: RuntimeProbe = { ready: reason === null, signIn: runtimeSignIn(signIn, cli, t) };
+      if (reason !== null) answer.reason = reason;
       if (models.length > 0) answer.models = models;
       return answer;
     } catch (error) {
@@ -243,8 +250,7 @@ export function createClaudeRuntime(context: RuntimeContext, machine: Machine = 
     try {
       if (installer.busy) return { ok: false, unavailable: true, message: t('probe.installing') };
       const adapter = await locateAdapter();
-      const signIn = await signInState(machine);
-      const answered = quotasWithoutAsking(signIn, t, signIn.state === 'expired' ? await signInCommand(adapter) : '');
+      const answered = quotasWithoutAsking(await signIns.state(await cliOf(adapter)), t);
       if (answered) return answered;
       if (!adapter) return { ok: false, unavailable: true, message: t('quotas.missing') };
       const sdk = sdkOf(adapter);
@@ -276,16 +282,15 @@ export function createClaudeRuntime(context: RuntimeContext, machine: Machine = 
     void context.logger.info('Installed Claude Code', { package: `${adapterPackage}@${adapterVersion}` });
     await writeScripts();
     const adapter = await locateAdapter();
-    if (adapter && (await signInState(machine)).state === 'signed_in') void refreshModels(adapter, true);
+    if (adapter && notSignedIn(await signIns.state(await cliOf(adapter))) === null) void refreshModels(adapter, true);
   }
 
   async function launch(input: RuntimeLaunchInput): Promise<LaunchedAgent | Failure | Unavailable> {
     const adapter = await locateAdapter();
     if (!adapter) return failure(t('launch.missing'), true);
-    const signIn = await signInState(machine);
-    if (signIn.state === 'signed_out') return failure(t('probe.signed_out', { command: await signInCommand(adapter) }), true);
-    if (signIn.state === 'expired') return failure(t('probe.expired', { command: await signInCommand(adapter) }), true);
-    if (signIn.state === 'keychain_locked') return failure(t('probe.keychain_locked'), true);
+    const cli = await cliOf(adapter);
+    const reason = notSignedIn(await signIns.state(cli)) === null ? null : notSignedIn(await signIns.state(cli, true));
+    if (reason !== null) return failure(reason, true);
     await writeScripts();
     const definition = parseAgentDefinition(input.agentDefinition);
     const options: Record<string, unknown> = {};

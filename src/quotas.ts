@@ -1,14 +1,12 @@
 import type { RuntimeQuotaAccount, RuntimeQuotas, RuntimeQuotaWindow } from '../../application';
 import type { Ran } from './machine.ts';
-import type { SignIn } from './signin.ts';
+import { type SignIn, clouds, plans } from './signin.ts';
 
 type Translate = (token: string, values?: Record<string, string | number>) => string;
 type Fields = Record<string, unknown>;
 
 const anthropic = 'Anthropic';
-const plans: Record<string, string> = { pro: 'Pro', max: 'Max', team: 'Team', enterprise: 'Enterprise' };
-const clouds: Record<string, string> = { CLAUDE_CODE_USE_BEDROCK: 'Amazon Bedrock', CLAUDE_CODE_USE_VERTEX: 'Google Vertex AI', CLAUDE_CODE_USE_FOUNDRY: 'Microsoft Foundry' };
-const consoleKeys = new Set(['ANTHROPIC_API_KEY', 'apiKeyHelper', 'primaryApiKey']);
+const consoleKeys = new Set(['ANTHROPIC_API_KEY', 'api_key', 'api_key_helper']);
 // Read apart, in the order Claude Code's own /usage shows them; any other
 // member named as a window, with a share used, is shown after these, named
 // from its key. Claude Code also answers members under code names, such as
@@ -25,10 +23,11 @@ const unavailable = (reason: string, plan?: string): RuntimeQuotas => one({ prov
 
 // The quotas a sign-in answers by itself, so that Claude Code is not started
 // to tell them; null where only Claude Code can tell them.
-export function quotasWithoutAsking(signIn: SignIn, t: Translate, signInCommand: string): RuntimeQuotas | null {
+export function quotasWithoutAsking(signIn: SignIn, t: Translate): RuntimeQuotas | null {
   if (signIn.state === 'signed_out') return { accounts: [] };
-  if (signIn.state === 'expired') return one({ provider: anthropic, status: 'expired', windows: [], reason: t('quotas.expired', { command: signInCommand }) });
+  if (signIn.state === 'expired') return one({ provider: anthropic, status: 'expired', windows: [], reason: t('quotas.expired') });
   if (signIn.state === 'keychain_locked') return unavailable(t('quotas.keychain_locked'));
+  if (signIn.state === 'cannot_tell') return null;
   const cloud = clouds[signIn.how];
   if (cloud) return metered(cloud, t('quotas.metered_cloud', { provider: cloud }));
   if (consoleKeys.has(signIn.how)) return metered(anthropic, t('quotas.metered_console'));

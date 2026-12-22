@@ -9,18 +9,24 @@ Its id is `github.com/frontierengineer/application-claude-code`, the repository 
 is published from.
 
 Claude Code needs a Claude subscription, such as Pro or Max, or an Anthropic API
-key. You sign in once on each worker, in Claude Code itself. The Runtime never
-holds or asks for your sign-in.
+key. You sign in once on each worker, from Frontier's Models view, which runs
+Claude Code's own login there in a terminal you type into. The Runtime never
+holds or opens your sign-in.
 
 ## What it does
 
 On every worker, the worker bundle:
 
 - **Probes** whether Claude Code is installed and signed in there, and which
-  models it offers. The sign-in is read from `ANTHROPIC_API_KEY`,
-  `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_AUTH_TOKEN`, a cloud provider switch, an
-  `apiKeyHelper`, the login Claude Code keeps in `~/.claude`, or the macOS
-  keychain. A login that can refresh itself counts as signed in. A locked macOS
+  models it offers. A key or a cloud provider set in the worker's environment
+  counts as signed in. Otherwise it asks Claude Code, with `claude auth status
+  --json`, and reads only whether it is signed in, how, on which plan and until
+  when. The answer is kept until the login changes or expires, Frontier asks for
+  a new one, or ten minutes pass. `.credentials.json` is never opened; only the
+  time it last changed is read. A `claude` on the PATH is asked when it is at
+  least `cliMinimum` in `src/signin.ts`, else the one the adapter carries. The
+  same one runs the two ways to sign in, `claude auth login --claudeai` and
+  `claude auth login --console`. A locked macOS
   keychain, as on a Mac no one has logged in to since it restarted, is said as
   locked, with the command that unlocks it.
 - **Installs** the Claude Code ACP adapter,
@@ -30,8 +36,8 @@ On every worker, the worker bundle:
   already on the PATH is used instead when it is at least the minimum version
   (`adapterMinimum` in `src/runtime.ts`) and of the same major version; the log
   says which adapter runs, and why one on the PATH was passed over. npm is
-  given 10 minutes; a failed or stalled install is tried again after 1, 4, 16,
-  then every 60 minutes, and its reason shows meanwhile. A registry the worker
+  given 10 minutes; a failed or stalled install is said with its reason, and
+  Frontier tries it again at longer and longer waits, or when the person does. A registry the worker
   cannot reach is named as unreachable, and a firewall's certificate npm does
   not trust is said as such.
 - **Lists models** by asking the Claude Agent SDK which models it supports, in
@@ -46,8 +52,8 @@ On every worker, the worker bundle:
   and the week of each model the plan scopes) with when each resets, and the
   extra usage turned on. Claude Code reads its own sign-in; no token passes
   through this Application, and it skips its scan of the worker's transcripts.
-  A cloud provider or an API key is billed per token, said without starting
-  Claude Code; signed out there is no account; an expired login says to sign in
+  A cloud provider or an API key is billed per token, said without asking for
+  quotas; signed out there is no account; an expired login says to sign in
   again.
 - **Ties Frontier's permission modes** to Claude Code's own modes, as data in
   `contributions.json` (`permissionModes`), and Frontier sets the mode:
@@ -88,7 +94,7 @@ every plugin that no running launcher holds and no launch handed in the last
 10 minutes.
 
 Every process the Runtime runs has a deadline, so a probe always answers: the
-macOS keychain checks it makes are given 5 seconds each, and the model listing in the
+macOS keychain check it makes is given 5 seconds, asking for the sign-in 15, and the model listing in the
 background 90.
 
 The surface bundle's **configuration view** shows Claude Code's state on every
@@ -101,7 +107,7 @@ elements, drawn by Frontier's Design System in the person's own appearance.
 | --- | --- |
 | `contributions.json` | The Application as data: its runtime, the Claude Code mode each permission mode puts it in, and its configuration view. |
 | `worker.ts`, `src/runtime.ts` | The runtime: probe, install, launch and quotas. |
-| `src/signin.ts` | Reading whether Claude Code is signed in. |
+| `src/signin.ts` | Asking Claude Code whether it is signed in, and the ways to sign in. |
 | `src/models.ts` | Turning Claude Code's models into the interface's models. |
 | `src/quotas.ts` | Turning what Claude Code tells of its plan's limits into the interface's quotas. |
 | `src/definition.ts` | Reading an agent definition's front matter. |

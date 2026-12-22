@@ -1,4 +1,4 @@
-import type { ConfigurationContext, Failure, RuntimeOnWorker, ToastInput } from '../../../application';
+import type { ConfigurationContext, RuntimeOnWorker } from '../../../application';
 import { registration } from '../../surface.ts';
 import translations from '../../translations.json';
 
@@ -11,15 +11,11 @@ const workers = [
 ];
 const reports: Record<string, RuntimeOnWorker> = {
   w1: { workerId: 'w1', ready: true, reason: null, models: [{ label: 'Claude Opus', versions: [{ id: 'opus', label: 'Opus 5.5', contextWindow: 200000, settings: [] }] }, { label: 'Claude Sonnet', versions: [{ id: 'sonnet', label: 'Sonnet 5.5', contextWindow: null, settings: [] }] }] },
-  w2: { workerId: 'w2', ready: false, reason: 'Claude Code is not signed in on this worker. Open a terminal on the worker and run `claude auth login`.', models: [] },
+  w2: { workerId: 'w2', ready: false, reason: 'Not signed in on this Worker. Sign in from the Models view.', models: [] },
   w3: { workerId: 'w3', ready: true, reason: null, models: [] },
 };
 const runtimeHandlers: ((change: { id: string; kind: string }) => void)[] = [];
 const workerHandlers: (() => void)[] = [];
-const clipboard: string[] = [];
-const toasts: ToastInput[] = [];
-// What copying answers in place of copying; null copies.
-let copying: Failure | null = null;
 
 const context = {
   applicationId: 'github.com/frontierengineer/application-claude-code',
@@ -38,18 +34,9 @@ const context = {
       return { unsubscribe() {} };
     },
   },
-  clipboard: { copy: async (text: string) => {
-    if (copying !== null) return copying;
-    clipboard.push(text);
-    return ok(undefined);
-  } },
-  toasts: { show: async (toast: ToastInput) => { toasts.push(toast); return ok(undefined); } },
 } as unknown as ConfigurationContext;
 
 Object.assign(window, {
-  clipboard,
-  toasts,
-  setCopying: (answer: Failure | null) => (copying = answer),
   mountView: () => registration.configuration.mount(context),
   giveModels: (workerId: string, count: number) => {
     reports[workerId] = { workerId, ready: true, reason: null, models: Array.from({ length: count }, (_, index) => ({ label: `Model ${index + 1}`, versions: [{ id: `model-${index + 1}`, label: `Model ${index + 1}`, contextWindow: null, settings: [] }] })) };
