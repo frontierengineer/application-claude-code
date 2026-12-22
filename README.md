@@ -36,7 +36,10 @@ On every worker, the worker bundle:
   already on the PATH is used instead when it is at least the minimum version
   (`adapterMinimum` in `src/runtime.ts`) and of the same major version; the log
   says which adapter runs, and why one on the PATH was passed over. npm is
-  given 10 minutes; a failed or stalled install is said with its reason, and
+  held to its progress, not to the clock: it runs for as long as it finishes
+  requests, grows a download or writes into the install, and is killed once it
+  has done none of them for 2 minutes; a failed or stalled install is said
+  with its reason, and
   Frontier tries it again at longer and longer waits, or when the person does. A registry the worker
   cannot reach is named as unreachable, and a firewall's certificate npm does
   not trust is said as such.

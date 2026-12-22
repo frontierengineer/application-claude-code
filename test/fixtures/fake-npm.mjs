@@ -1,9 +1,45 @@
-import { chmodSync, copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
+const cache = join(process.env.HOME, '.npm');
+if (args[0] === 'config') {
+  process.stdout.write(`${cache}\n`);
+  process.exit(0);
+}
+if (process.env.FAKE_NPM_LOG) writeFileSync(process.env.FAKE_NPM_LOG, JSON.stringify(args));
+const slowly = {
+  prefix: (step) => {
+    const into = join(args[args.indexOf('--prefix') + 1], 'node_modules', 'unpacking');
+    mkdirSync(into, { recursive: true });
+    writeFileSync(join(into, `file-${step}`), '');
+  },
+  cache: (step) => {
+    mkdirSync(join(cache, '_cacache', 'tmp'), { recursive: true });
+    appendFileSync(join(cache, '_cacache', 'tmp', 'download'), 'x'.repeat(step + 1));
+  },
+  growing: (step) => {
+    const into = join(args[args.indexOf('--prefix') + 1], 'node_modules', 'unpacking');
+    mkdirSync(into, { recursive: true });
+    appendFileSync(join(into, 'one-large-file'), 'x'.repeat(step + 1));
+  },
+  content: (step) => {
+    mkdirSync(join(cache, '_cacache', 'content-v2', 'sha512'), { recursive: true });
+    writeFileSync(join(cache, '_cacache', 'content-v2', 'sha512', `kept-${step}`), 'x');
+  },
+  requests: (step) => process.stderr.write(`npm http fetch GET 200 https://mirror.example.internal/package-${step} 12ms (cache miss)\n`),
+  stalled: () => {},
+};
+const slow = slowly[process.env.FAKE_NPM_SLOW];
+if (slow) {
+  const steps = process.env.FAKE_NPM_SLOW === 'stalled' ? 600 : 60;
+  for (let step = 0; step < steps; step += 1) {
+    slow(step);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+}
 const failures = {
   network: 'npm error code ENOTFOUND\nnpm error syscall getaddrinfo\nnpm error errno ENOTFOUND\nnpm error network request to https://registry.npmjs.org/@agentclientprotocol%2fclaude-agent-acp failed, reason: getaddrinfo ENOTFOUND registry.npmjs.org\nnpm error network This is a problem related to network connectivity.\n',
   certificate: 'npm error code SELF_SIGNED_CERT_IN_CHAIN\nnpm error errno SELF_SIGNED_CERT_IN_CHAIN\nnpm error request to https://registry.npmjs.org/@agentclientprotocol%2fclaude-agent-acp failed, reason: self-signed certificate in certificate chain\n',
@@ -19,7 +55,6 @@ const specification = args[args.length - 1];
 const at = specification.lastIndexOf('@');
 const name = specification.slice(0, at);
 const version = specification.slice(at + 1);
-if (process.env.FAKE_NPM_LOG) writeFileSync(process.env.FAKE_NPM_LOG, JSON.stringify(args));
 const adapter = join(prefix, 'node_modules', ...name.split('/'));
 mkdirSync(join(adapter, 'dist'), { recursive: true });
 writeFileSync(join(adapter, 'package.json'), JSON.stringify({ name, version, type: 'module', bin: { 'claude-agent-acp': 'dist/index.js' } }));
