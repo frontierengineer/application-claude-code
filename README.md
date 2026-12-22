@@ -98,7 +98,7 @@ macOS keychain check it makes is given 5 seconds, asking for the sign-in 15, and
 background 90.
 
 The surface bundle's **configuration view** shows Claude Code's state on every
-worker, its models, and how to sign in. It is plain HTML and `frontier-*`
+worker and its models. It is plain HTML and `frontier-*`
 elements, drawn by Frontier's Design System in the person's own appearance.
 
 ## Layout

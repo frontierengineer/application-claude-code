@@ -11,7 +11,7 @@ const workers = [
 ];
 const reports: Record<string, RuntimeOnWorker> = {
   w1: { workerId: 'w1', ready: true, reason: null, models: [{ label: 'Claude Opus', versions: [{ id: 'opus', label: 'Opus 5.5', contextWindow: 200000, settings: [] }] }, { label: 'Claude Sonnet', versions: [{ id: 'sonnet', label: 'Sonnet 5.5', contextWindow: null, settings: [] }] }] },
-  w2: { workerId: 'w2', ready: false, reason: 'Not signed in on this Worker. Sign in from the Models view.', models: [] },
+  w2: { workerId: 'w2', ready: false, reason: 'Not signed in on this Worker.', models: [] },
   w3: { workerId: 'w3', ready: true, reason: null, models: [] },
 };
 const runtimeHandlers: ((change: { id: string; kind: string }) => void)[] = [];

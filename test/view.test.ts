@@ -41,7 +41,7 @@ after(async () => {
   await browser?.close();
 });
 
-test('the configuration view states Claude Code on every worker, its models, and how to sign in', { skip: available ? false : 'Playwright or esbuild is not in the Frontier checkout' }, async () => {
+test('the configuration view states Claude Code on every worker, and its models, and no paragraph explains it', { skip: available ? false : 'Playwright or esbuild is not in the Frontier checkout' }, async () => {
   for (const mode of ['dark', 'light'] as const) await checkView(mode);
 });
 
@@ -61,13 +61,14 @@ async function checkView(mode: 'dark' | 'light'): Promise<void> {
   const rows = await page.evaluate<string[][]>("[...document.querySelectorAll('tbody tr')].map((row) => [...row.children].map((cell) => cell.textContent.trim()))");
   assert.deepEqual(rows, [
     ['Laptop', 'Ready', 'Opus 5.5Sonnet 5.5'],
-    ['Build server', 'Not readyNot signed in on this Worker. Sign in from the Models view.', 'None listed yet'],
+    ['Build server', 'Not readyNot signed in on this Worker.', 'None listed yet'],
     ['Old desktop', 'Offline', 'None listed yet'],
     ['New box', 'Not reportedThis worker has not reported on Claude Code yet.', 'None listed yet'],
   ]);
   assert.equal(await page.evaluate<string>("document.querySelector('tbody tr:nth-child(1) frontier-badge').dataset.tone"), 'success');
   assert.deepEqual(await undescribed(page), [], 'controls with no data-info, every worker listed');
-  await page.getByText("Sign in from the Models view on a Workstation").waitFor();
+  assert.deepEqual(await page.evaluate<string[]>("[...document.querySelectorAll('h3')].map((each) => each.textContent)"), ['Claude Code on your workers'], 'the workers are all it shows: no paragraph explains the Runtime or tells how to sign in');
+  assert.equal(await page.evaluate<number>("document.querySelectorAll('p').length"), 0);
   await page.evaluate("window.signIn('w2')");
   let state: string | null = null;
   for (let attempt = 0; attempt < 40 && state !== 'Ready'; attempt += 1) {
@@ -82,4 +83,5 @@ async function checkView(mode: 'dark' | 'light'): Promise<void> {
   await page.evaluate('window.dropWorkers()');
   await page.getByRole('button', { name: 'Check again' }).waitFor();
   assert.deepEqual(await undescribed(page), [], 'controls with no data-info, with no worker');
+  assert.deepEqual(await page.evaluate("(() => { const empty = document.querySelector('frontier-empty'); return [empty.querySelectorAll('svg').length, empty.querySelector('h4').textContent, [...empty.querySelectorAll('p')].map((each) => each.textContent), [...empty.querySelectorAll('button')].map((each) => each.textContent)]; })()"), [1, 'No workers yet', [], ['Check again']], 'with no worker it is an icon, a heading and Check again, and no line');
 }

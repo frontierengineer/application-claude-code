@@ -47,7 +47,7 @@ test('a worker without Claude Code reports it missing, and install puts the pinn
   assert.equal(signedOut.ready, false);
   assert.equal(signedOut.missing, undefined);
   const cli = join(h.base, 'private', 'agent', 'node_modules', '@anthropic-ai', 'claude-agent-sdk-linux-x64', 'claude');
-  assert.equal(signedOut.reason, 'Not signed in on this Worker. Sign in from the Models view.');
+  assert.equal(signedOut.reason, 'Not signed in on this Worker.');
   assert.deepEqual(signedOut.signIn, {
     signedIn: false,
     methods: [
@@ -102,7 +102,7 @@ test('an install that cannot reach the registry says so, waits before it is trie
   const runtime = runtimeOf(h);
   const failed = failureOf(await runtime.install());
   assert.equal(failed.retriable, true);
-  assert.equal(failed.message, "Installing Claude Code did not finish: this worker can't reach registry.npmjs.org (ENOTFOUND), so npm cannot download Claude Code. Check the worker's network connection, and its proxy if it needs one: npm reads HTTPS_PROXY and its own `proxy` setting.");
+  assert.equal(failed.message, "Installing Claude Code did not finish: this worker can't reach registry.npmjs.org (ENOTFOUND), so npm cannot download Claude Code; npm reads HTTPS_PROXY and its own `proxy` setting.");
   const waiting = probeOf(await runtime.probe());
   assert.equal(waiting.missing, undefined);
   assert.equal(probeOf(await runtime.probe({ recheck: false })).missing, true, 'a Frontier that times the tries itself is told it is still missing');
@@ -123,7 +123,7 @@ test("a registry of the person's own that is unreachable is named, a firewall's 
   assert.match(failureOf(await runtime.install()).message, /^Installing Claude Code did not finish: this worker can't reach npm\.example\.internal \(ETIMEDOUT\)/);
   h.advance(2 * 60 * 60_000);
   h.machine.env.FAKE_NPM_FAIL = 'certificate';
-  assert.equal(failureOf(await runtime.install()).message, 'Installing Claude Code did not finish: this worker reaches registry.npmjs.org only through a certificate npm does not trust (SELF_SIGNED_CERT_IN_CHAIN), as a firewall that inspects traffic presents. Give npm that certificate with `npm config set cafile <file>` on the worker.');
+  assert.equal(failureOf(await runtime.install()).message, 'Installing Claude Code did not finish: this worker reaches registry.npmjs.org only through a certificate npm does not trust (SELF_SIGNED_CERT_IN_CHAIN), as a firewall that inspects traffic presents; `npm config set cafile <file>` on the worker gives npm that certificate.');
   h.advance(2 * 60 * 60_000);
   h.machine.env.FAKE_NPM_FAIL = 'missing';
   assert.equal(failureOf(await runtime.install()).message, 'Installing Claude Code did not finish: npm error code E404 npm error 404 Not Found - GET https://registry.npmjs.org/@agentclientprotocol%2fclaude-agent-acp - Not found.');
@@ -184,7 +184,7 @@ test('the sign-in is asked of Claude Code, kept, and asked again on recheck, onc
   assert.equal(askedOf(h), first + 3);
   h.advance(121_000);
   const expired = await probe();
-  assert.deepEqual([expired.ready, expired.signIn?.signedIn, expired.reason], [false, false, 'The Claude Code sign-in on this Worker has expired. Sign in again from the Models view.']);
+  assert.deepEqual([expired.ready, expired.signIn?.signedIn, expired.reason], [false, false, 'The Claude Code sign-in on this Worker has expired.']);
   h.advance(9 * 60_000);
   await probe();
   assert.equal(askedOf(h), first + 4);

@@ -21,20 +21,7 @@ export function mountRuntimeStatus(context: ConfigurationContext): void {
   document.body.append(
     style(css),
     h('frontier-stack', { class: 'runtime-status', padding: '5', gap: '6' },
-      h('section', { 'aria-labelledby': 'about-heading' },
-        h('frontier-stack', { gap: '2' },
-          h('h3', { id: 'about-heading' }, t('status.about_heading')),
-          h('p', {}, ...withCode(t('status.about'))),
-        ),
-      ),
       workersSection,
-      h('section', { 'aria-labelledby': 'signin-heading' },
-        h('frontier-stack', { gap: '3' },
-          h('h3', { id: 'signin-heading' }, t('status.signin_heading')),
-          h('p', {}, t('status.signin')),
-          h('p', {}, h('small', {}, ...withCode(t('status.signin_alternative')))),
-        ),
-      ),
     ),
   );
 
@@ -70,7 +57,6 @@ export function mountRuntimeStatus(context: ConfigurationContext): void {
       workersSection.replaceChildren(h('frontier-stack', { gap: '3' }, heading, h('frontier-empty', {},
         icon(workersIcon),
         h('h4', {}, t('status.no_workers_heading')),
-        h('p', {}, t('status.no_workers')),
         h('button', { type: 'button', 'data-info-title': t('status.check_again'), 'data-info': t('info.check_again'), onclick: () => redraw() }, t('status.check_again')),
       )));
       return;

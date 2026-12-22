@@ -79,7 +79,7 @@ test('a cloud provider, an API key, an API key helper and a key kept from an old
   }
   for (const how of ['claude.ai', 'CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_AUTH_TOKEN']) assert.equal(unasked(how), null, `${how} is asked of Claude Code`);
   assert.deepEqual(quotasWithoutAsking({ state: 'signed_out' }, t), { accounts: [] });
-  assert.deepEqual(quotasWithoutAsking({ state: 'expired' }, t), { accounts: [{ provider: 'Anthropic', status: 'expired', windows: [], reason: 'Sign in again from the Models view' }] });
+  assert.deepEqual(quotasWithoutAsking({ state: 'expired' }, t), { accounts: [{ provider: 'Anthropic', status: 'expired', windows: [], reason: 'The sign-in has expired' }] });
   assert.deepEqual(quotasWithoutAsking({ state: 'keychain_locked' }, t), {
     accounts: [{ provider: 'Anthropic', status: 'unavailable', windows: [], reason: 'The macOS keychain on this worker is locked, so Claude Code cannot read its sign-in' }],
   });
