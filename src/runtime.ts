@@ -25,6 +25,9 @@ import { SkillsPlugins } from './skills.ts';
 import { failure, text } from './text.ts';
 import { judgeVersion } from './version.ts';
 
+// claude-agent-acp 0.108.0, and 0.119.0 alike, sends a local-only command's output, as /context's, twice:
+// once from the command's stdout and again from its result, under two message ids. Its session/load replay
+// leaves out the /context prompt and its output both, so a client that redraws from history shows neither.
 export const adapterPackage = '@agentclientprotocol/claude-agent-acp';
 export const adapterVersion = '0.108.0';
 // An adapter on the PATH older than this, or of another major version, is
