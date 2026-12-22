@@ -66,6 +66,7 @@ test('a signed-in worker is ready and reports the models Claude Code lists, grou
   assert.equal(probe.ready, true);
   assert.equal(probe.reason, undefined);
   assert.deepEqual(probe.models?.map((model) => model.label), ['Claude Opus', 'Claude Sonnet', 'Claude Haiku']);
+  assert.deepEqual(probe.models?.map((model) => model.provider), ['Anthropic', 'Anthropic', 'Anthropic']);
   const opus = probe.models?.[0];
   assert.deepEqual(opus?.versions.map((version) => version.id), ['opus', 'claude-opus-5-5[1m]']);
   assert.equal(opus?.versions[1]?.contextWindow, 1_000_000);

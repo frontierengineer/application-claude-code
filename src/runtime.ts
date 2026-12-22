@@ -18,7 +18,7 @@ import { agentName, isEmptyDefinition, parseAgentDefinition } from './definition
 import { type InstallOutcome, Installer, npmInstall } from './installer.ts';
 import { type Command, type Machine, firstExecutable, nodeAware, realMachine, run, which } from './machine.ts';
 import { type ClaudeModelInfo, toRuntimeModels } from './models.ts';
-import { quotasOfRun, quotasWithoutAsking } from './quotas.ts';
+import { providerOf, quotasOfRun, quotasWithoutAsking } from './quotas.ts';
 import { launcherScript, modelsScript, quotasScript } from './scripts.ts';
 import { type SignIn, SignIns, runtimeSignIn } from './signin.ts';
 import { SkillsPlugins } from './skills.ts';
@@ -237,7 +237,8 @@ export function createClaudeRuntime(context: RuntimeContext, machine: Machine = 
       const models = await currentModels(adapter, reason === null);
       const answer: RuntimeProbe = { ready: reason === null, signIn: runtimeSignIn(signIn, cli, t) };
       if (reason !== null) answer.reason = reason;
-      if (models.length > 0) answer.models = models;
+      const provider = providerOf(signIn);
+      if (models.length > 0) answer.models = provider === null ? models : models.map((model) => ({ ...model, provider }));
       return answer;
     } catch (error) {
       return failure(t('probe.could_not_run', { reason: error instanceof Error ? error.message : String(error) }), true);

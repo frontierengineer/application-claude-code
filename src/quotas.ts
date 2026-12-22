@@ -21,6 +21,13 @@ const one = (account: RuntimeQuotaAccount): RuntimeQuotas => ({ accounts: [accou
 const metered = (provider: string, reason: string): RuntimeQuotas => one({ provider, status: 'metered', windows: [], reason });
 const unavailable = (reason: string, plan?: string): RuntimeQuotas => one({ provider: anthropic, ...(plan ? { plan } : {}), status: 'unavailable', windows: [], reason });
 
+// Whose account runs a Turn, in the words its quotas are named by; null where
+// the sign-in cannot be told.
+export function providerOf(signIn: SignIn): string | null {
+  if (signIn.state === 'cannot_tell') return null;
+  return (signIn.state === 'signed_in' ? clouds[signIn.how] : undefined) ?? anthropic;
+}
+
 // The quotas a sign-in answers by itself, so that Claude Code is not started
 // to tell them; null where only Claude Code can tell them.
 export function quotasWithoutAsking(signIn: SignIn, t: Translate): RuntimeQuotas | null {

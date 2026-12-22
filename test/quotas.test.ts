@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { RuntimeImplementation, RuntimeQuotas } from '../../application';
 import { createClaudeRuntime } from '../src/runtime.ts';
-import { quotasOfRun, quotasWithoutAsking } from '../src/quotas.ts';
+import { providerOf, quotasOfRun, quotasWithoutAsking } from '../src/quotas.ts';
 import { quotasScript } from '../src/scripts.ts';
 import { realMachine, run } from '../src/machine.ts';
 import { harness, temporaryFolder } from './harness.ts';
@@ -153,4 +153,11 @@ test('the quotas script prints the plan and its limits alone, never the session\
   writeFileSync(bare, 'export function query() { return { close() {} }; }\n');
   const without = await run(machine, { command: process.execPath, args: [script] }, [pathToFileURL(bare).href, folder], { cwd: folder, timeoutMilliseconds: 30_000 });
   assert.deepEqual(JSON.parse(without.stdout), { error: 'This Claude Code does not tell its quotas.' });
+});
+
+test('models are named by whose account runs them, as the quotas are, and by nobody where that cannot be told', () => {
+  assert.equal(providerOf({ state: 'signed_in', how: 'CLAUDE_CODE_USE_BEDROCK', account: 'Amazon Bedrock' }), 'Amazon Bedrock');
+  assert.equal(providerOf({ state: 'signed_in', how: 'claude.ai', account: 'Claude Max' }), 'Anthropic');
+  assert.equal(providerOf({ state: 'signed_out' }), 'Anthropic');
+  assert.equal(providerOf({ state: 'cannot_tell' }), null);
 });
